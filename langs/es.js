@@ -162,6 +162,10 @@ window.LANGS.es = {
   wikt: "es",
   words: "data/es_words.txt",
   exprs: "data/es_expressions.json",
+  lemmas: "data/es_lemmas.txt",
+  phrases: "data/es_phrases.json",
+  // "^" in a pattern: the reflexive pronoun before the verb, with the auxiliary if there is one (se dio, se ha dado, nos dimos)
+  reflexive: "(?:me|te|se|nos|os)(?:\\s+(?:he|has|ha|hemos|han|había|habías|habíamos|habían|hubo|habrá|habrían|habría))?",
   placeholder: "https://elpais.com/...",
   knownMax: 9000, b2Max: 25000, minLen: 5,
   token: /\p{L}+(?:-\p{L}+)*/gu,

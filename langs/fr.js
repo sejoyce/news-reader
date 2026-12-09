@@ -110,6 +110,10 @@ window.LANGS.fr = {
   wikt: "fr",
   words: "data/fr_words.txt",
   exprs: "data/fr_expressions.json",
+  lemmas: "data/fr_lemmas.txt",
+  phrases: "data/fr_phrases.json",
+  // "^" in a pattern: the reflexive pronoun before the verb, with the auxiliary if there is one (se rend, s'est rendu, nous nous sommes rendus)
+  reflexive: "(?:(?:me|te|se|nous|vous)(?:\\s+(?:suis|es|est|sommes|êtes|sont|étais|était|étions|étiez|étaient|serai|sera|serons|serez|seront|serais|serait|serions|seriez|seraient|sois|soit|soyons|soyez|soient|fus|fut|fûmes|fûtes|furent))?|(?:m|t|s)['’](?:(?:suis|es|est|étais|était|étions|étiez|étaient|serai|sera|serais|serait|sois|soit|fus|fut)(?=\\s))?)",
   placeholder: "https://www.lemonde.fr/...",
   knownMax: 9000, b2Max: 25000, minLen: 5,
   token: /aujourd['’]hui|\p{L}+(?:-\p{L}+)*/gu,

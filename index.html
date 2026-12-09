@@ -242,7 +242,7 @@ var root = $("article"), tip = $("tip"), statusEl = $("status"), modeEl = $("mod
 var LANGS = window.LANGS || {};
 var LANG = null;                    // the active language pack
 var packs = {};                     // code -> { rank, exprs, ready }
-var rank = null, EXPRS = null;      // word ranks and compiled expressions of the active language
+var rank = null, lem = null, EXPRS = null;      // word ranks and compiled expressions of the active language
 var en = null, EN_MAX = 40000;      // English word ranks, used to spot cognates
 var hideCognates = true, showExpr = true;
 
@@ -271,7 +271,8 @@ function compileExpr(it, L) {
     it.p.split(/\s+/).forEach(function (tok) {
       (tok.match(/[^'’]+['’]?/g) || [tok]).forEach(function (pc) {
         var apos = /['’]$/.test(pc), core = pc.replace(/['’]$/, ""), re;
-        if (core.charAt(0) === "~") re = verbRe(core.slice(1), L) + L.exprNeg;
+        if (core === "^" && L.reflexive) re = L.reflexive;   // reflexive pronoun (and auxiliary) before the verb
+        else if (core.charAt(0) === "~") re = verbRe(core.slice(1), L) + L.exprNeg;
         else if (core.charAt(0) === "{") re = "(?:" + core.slice(1, -1).split("|").map(escRe).join("|") + ")";
         else if (L.tokenMap && L.tokenMap[core]) re = L.tokenMap[core];
         else { re = escRe(core); if (core.length > lit.length) lit = core; }
@@ -306,7 +307,7 @@ function findExpressions(text) {
 // ---------- Loading a language ----------
 function loadPack(code) {
   if (packs[code]) return packs[code].ready;
-  var L = LANGS[code], pk = packs[code] = { rank: null, exprs: null, ready: null };
+  var L = LANGS[code], pk = packs[code] = { rank: null, lem: null, exprs: null, ready: null };
   var words = fetch(L.words)
     .then(function (r) { if (!r.ok) throw new Error("word list"); return r.text(); })
     .then(function (t) {
@@ -314,11 +315,21 @@ function loadPack(code) {
       t.split("\n").forEach(function (w, i) { w = w.trim(); if (w && !m.has(w)) m.set(w, i + 1); });
       pk.rank = m;
     });
-  var ex = fetch(L.exprs)
-    .then(function (r) { return r.ok ? r.json() : []; })
-    .then(function (list) { pk.exprs = list.map(function (it) { return compileExpr(it, L); }).filter(Boolean); })
+  // The hand-written expressions come first, so they win over a generated phrase that covers the same words.
+  function getList(url) { return url ? fetch(url).then(function (r) { return r.ok ? r.json() : []; }).catch(function () { return []; }) : Promise.resolve([]); }
+  var ex = Promise.all([getList(L.exprs), getList(L.phrases)])
+    .then(function (ls) { pk.exprs = ls[0].concat(ls[1]).map(function (it) { return compileExpr(it, L); }).filter(Boolean); })
     .catch(function () { pk.exprs = null; });
-  pk.ready = Promise.all([words, ex, enReady]);
+  // form -> base word, for forms that are less frequent than their base ("apprenons" -> "apprendre")
+  var lm = L.lemmas ? fetch(L.lemmas)
+    .then(function (r) { return r.ok ? r.text() : ""; })
+    .then(function (t) {
+      var m = new Map();
+      t.split("\n").forEach(function (line) { var p = line.split("\t"); if (p.length === 2) m.set(p[0], p[1]); });
+      pk.lem = m;
+    })
+    .catch(function () { pk.lem = null; }) : Promise.resolve();
+  pk.ready = Promise.all([words, ex, lm, enReady]);
   return pk.ready;
 }
 
@@ -327,18 +338,18 @@ function updateDiag() {
   if (!d || !LANG) return;
   d.textContent = " Language: " + LANG.name + ". Word lists: " + LANG.name + " " + (rank ? rank.size.toLocaleString("en-US") : "NOT LOADED (expected at " + LANG.words + ")") +
     ", English " + (en ? en.size.toLocaleString("en-US") : "NOT FOUND (expected at data/en_words.txt)") +
-    ", expressions " + (EXPRS ? EXPRS.length : "NOT FOUND (expected at " + LANG.exprs + ")") + ". Page version 16.";
+    ", expressions " + (EXPRS ? EXPRS.length : "NOT FOUND (expected at " + LANG.exprs + ")") + ". Page version 18.";
 }
 
 function setLanguage(code) {
   var L = LANGS[code];
   if (!L) return Promise.resolve();
-  LANG = L; rank = null; EXPRS = null;
+  LANG = L; rank = null; lem = null; EXPRS = null;
   root.lang = L.code;
   $("lang").value = code;
   $("f-url").placeholder = L.placeholder;
   return loadPack(code).then(function () {
-    if (LANG === L) { rank = packs[code].rank; EXPRS = packs[code].exprs; }
+    if (LANG === L) { rank = packs[code].rank; lem = packs[code].lem; EXPRS = packs[code].exprs; }
   }, function () {}).then(function () {
     if (LANG === L && !rank) setStatus("The " + L.name + " word list did not load, so no words are underlined.", true);
     updateDiag();
@@ -361,6 +372,45 @@ function isCognate(word) {
     var r = en.get(cs[j]);
     if (r !== undefined && r <= EN_MAX) return true;
   }
+  return nearEnglish(cs);
+}
+
+// Long words that differ from an English word by one letter ("recommandation" / "recommendation") are
+// cognates too. Words of 12 or more letters may differ by two. English words are grouped by their first 3 letters.
+var enByPrefix = null;
+function buildEnIndex() {
+  enByPrefix = new Map();
+  en.forEach(function (r, w) {
+    if (r > EN_MAX || w.length < 8) return;
+    var k = w.slice(0, 3), a = enByPrefix.get(k);
+    if (a) a.push(w); else enByPrefix.set(k, [w]);
+  });
+}
+function within(a, b, max) {
+  if (Math.abs(a.length - b.length) > max) return false;
+  var prev = [], cur, i, j;
+  for (j = 0; j <= b.length; j++) prev[j] = j;
+  for (i = 1; i <= a.length; i++) {
+    cur = [i];
+    var low = i;
+    for (j = 1; j <= b.length; j++) {
+      cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a.charAt(i - 1) === b.charAt(j - 1) ? 0 : 1));
+      if (cur[j] < low) low = cur[j];
+    }
+    if (low > max) return false;
+    prev = cur;
+  }
+  return prev[b.length] <= max;
+}
+function nearEnglish(cands) {
+  if (!enByPrefix) buildEnIndex();
+  for (var i = 0; i < cands.length; i++) {
+    var c = strip(cands[i]);
+    if (c.length < 8) continue;
+    var list = enByPrefix.get(c.slice(0, 3)); if (!list) continue;
+    var max = c.length >= 12 ? 2 : 1;
+    for (var j = 0; j < list.length; j++) if (within(c, list[j], max)) return true;
+  }
   return false;
 }
 
@@ -376,8 +426,11 @@ function levelOf(token) {
     if (token.indexOf("-") !== -1 || token.length < 6) return "";  // unknown hyphenated or short: skip
     return hideCognates && isCognate(token) ? "" : "C1";
   }
+  // An inflected form counts as its base word: "apprenons" is as common as "apprendre".
+  var base = lem && lem.get(w);
+  if (base) { var br = rank.get(base); if (br !== undefined && br < r) r = br; }
   if (r <= LANG.knownMax) return "";
-  if (hideCognates && isCognate(token)) return "";
+  if (hideCognates && (isCognate(token) || (base && isCognate(base)))) return "";
   return r <= LANG.b2Max ? "B2" : "C1";
 }
 
@@ -595,6 +648,12 @@ function wiktNative(term) { return wiktFetch(LANG.wikt, term); } // the language
 // Wording that marks "<grammar> of <other word>" lines, as English Wiktionary writes them for every language.
 var FORM_START = /^\s*(?:\([^)]*\)\s*)?(?:(?:first|second|third)(?:[\/ ](?:or |and )?(?:first|second|third))*[- ]person|reflexive|pronominal|singular|plural|masculine|feminine|neuter|present|past|future|imperfect|preterite|preterit|simple|compound|conditional|subjunctive|indicative|imperative|participle|gerund|inflection|enclitic|diminutive|augmentative|superlative|alternative|obsolete|nonstandard|dated|archaic|rare|superseded|elongated|informal|formal|apocopic|contraction|misspelling)\b/i;
 var GRAMMAR_WORDS = /\b(person|singular|plural|participle|imperative|subjunctive|indicative|gerund|preterite|preterit|conditional|infinitive|tense)\b/i;
+// A line made only of grammar words ("first-person plural present indicative") describes a form; it is not a meaning.
+var GRAMMAR_VOCAB = /^(?:first|second|third|person|singular|plural|masculine|feminine|neuter|present|past|future|imperfect|preterite|preterit|perfect|pluperfect|indicative|subjunctive|imperative|conditional|participle|gerund|infinitive|active|passive|simple|compound|formal|informal|and|or|of|the|tense|mood|form|usted|tú|vos|vosotros|ustedes|affirmative|negative|voseo|[\/,;:()&+-])+$/i;
+function isGrammarOnly(text) {
+  var t = text.replace(/[\/,;:()&+-]/g, " ").replace(/\s+/g, " ").trim();
+  return t.length > 0 && t.split(" ").every(function (w) { return GRAMMAR_VOCAB.test(w); });
+}
 var NOISE_TITLE = /^(Appendix:|Wiktionary:|Template:|Category:|Special:|w:|wikipedia:)/i;
 var VERB_FORM = /(participle|person|subjunctive|indicative|imperative|conditional|gerund|preterite|preterit)/i;
 
@@ -607,7 +666,7 @@ function parseDef(html) {
   // "second-person singular imperative of hablar", "first/third-person singular present subjunctive of hablar (tú)":
   // grammar labels that only point to another word are never shown as meanings.
   var looksForm = text.length < 200 && FORM_START.test(text) &&
-    (/\bof\s+\S+\.?$/.test(text) || (GRAMMAR_WORDS.test(text) && /\bof\s+[^\s.,;:()]+/.test(text)));
+    (/\bof\s+[^\s:]+[.:]?$/.test(text) || (GRAMMAR_WORDS.test(text) && /\bof\s+[^\s.,;:()]+/.test(text)));
   var cands = [];
   if (marked || looksForm) {
     var scope = d.querySelector(".form-of-definition") || d.body;
@@ -627,7 +686,7 @@ function parseDef(html) {
     var real = cands.filter(function (c) { return !pron.test(c); });
     if (real.length) cands = real;
   }
-  return { text: text, cands: cands, isForm: cands.length > 0 };
+  return { text: text, cands: cands, isForm: cands.length > 0, grammar: !cands.length && isGrammarOnly(text) };
 }
 
 // Real definitions only: skips lines that just point to another word.
@@ -650,7 +709,7 @@ function pickDefs(entries, max) {
   (entries || []).forEach(function (e) {
     (e.definitions || []).forEach(function (d) {
       var x = parseDef(d.definition);
-      if (x.text && !x.isForm) out.push({ pos: e.partOfSpeech || "", text: x.text });
+      if (x.text && !x.isForm && !x.grammar) out.push({ pos: e.partOfSpeech || "", text: x.text });
     });
   });
   var clean = out.filter(function (d) { return !hasHidden(d.text); });
@@ -704,7 +763,7 @@ function lookup(word) {
     var entries = data && data[L.wikt];
     if (!entries || !entries.length) {
       // No page for this exact form (for example an infinitive with a pronoun attached): try the guessed base word.
-      var g = L.guessLemmas(key).filter(function (c) { return c !== key; });
+      var g = (lem && lem.get(key) ? [lem.get(key)] : []).concat(L.guessLemmas(key)).filter(function (c) { return c !== key; });
       if (!g.length) return { none: true };
       return baseDefinitions(g, true).then(function (got) {
         if (!got) return { none: true };
@@ -716,18 +775,21 @@ function lookup(word) {
       (e.definitions || []).forEach(function (d) {
         var x = parseDef(d.definition);
         if (!x.text) return;
-        if (x.isForm) forms.push(x); else own.push({ pos: e.partOfSpeech || "", text: x.text });
+        if (x.isForm || x.grammar) forms.push(x); else own.push({ pos: e.partOfSpeech || "", text: x.text });
       });
     });
     if (!forms.length) return { lemma: key, defs: own.slice(0, 3), pos: own[0] ? own[0].pos : "" };
 
     // An inflected form (for example a past participle): show the base word's real definitions.
-    var base = forms[0];
-    var cands = base.cands.filter(function (c) { return c.toLowerCase() !== key; }).concat(L.guessLemmas(key));
-    return baseDefinitions(cands, VERB_FORM.test(base.text)).then(function (got) {
-      if (!got) return { lemma: cands[0] || key, form: base.text, defs: own.slice(0, 3), pos: own[0] ? own[0].pos : "", missing: true };
+    var base = forms[0], seen = {};
+    var formText = forms.map(function (f) { return f.text; }).filter(function (t) { return !seen[t] && (seen[t] = 1); }).slice(0, 2).join("; ");
+    var known = lem && lem.get(key);
+    var cands = base.cands.concat(forms.reduce(function (a, f) { return a.concat(f.cands); }, [])).concat(known ? [known] : [])
+      .filter(function (c) { return c.toLowerCase() !== key; }).concat(L.guessLemmas(key));
+    return baseDefinitions(cands, VERB_FORM.test(formText)).then(function (got) {
+      if (!got) return { lemma: cands[0] || key, form: formText, defs: own.slice(0, 3), pos: own[0] ? own[0].pos : "", missing: true };
       var defs = own.slice(0, 2).concat(got.defs).slice(0, 4);
-      return { lemma: got.lemma, form: base.text, defs: defs, pos: got.defs[0] ? got.defs[0].pos : "" };
+      return { lemma: got.lemma, form: formText, defs: defs, pos: got.defs[0] ? got.defs[0].pos : "" };
     });
   });
   defCache.set(ck, p);
