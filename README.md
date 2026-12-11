@@ -20,6 +20,9 @@ langs/fr.js, es.js       one language pack each (rules, word-list paths, sample 
 data/fr_words.txt        word frequency list per language, most frequent first
 data/fr_expressions.json fixed expressions per language
 data/en_words.txt        English words, shared, used to hide cognates
+data/fr_lemmas.txt       form -> base word pairs, so "apprenons" is levelled as "apprendre"
+tools/build_phrases.py   builds data/<code>_phrases.json, thousands of expressions taken from Wiktionary
+tools/build_lemmas.py    rebuilds the lemma files (python3 tools/build_lemmas.py fr es; needs pip install simplemma)
 vendor/Readability.js    article extraction
 worker/                  the Cloudflare Worker
 .github/workflows/       publishes main at / and the staging branch at /staging/
@@ -30,7 +33,7 @@ worker/                  the Cloudflare Worker
 ### 1. Put the Worker online (Cloudflare, free)
 
 1. Make a new empty folder outside your repository and put only `worker.js` in it.
-2. Run: `npx wrangler deploy worker.js --name news-reader-proxy --compatibility-date 2025-01-01 --var ALLOWED_ORIGIN:https://yourname.github.io`
+2. Run: `npx wrangler deploy worker.js --name french-reader-proxy --compatibility-date 2025-01-01 --var ALLOWED_ORIGIN:https://yourname.github.io`
 3. Copy the address Wrangler prints.
 
 ### 2. Put the page online (GitHub Pages)
@@ -65,6 +68,14 @@ Staging and local pages show "(staging)" or "(local)" in the title.
 - The sample article and Wiktionary definitions work with nothing else running.
 - To load articles from links, in a second terminal inside `worker/` run `npx wrangler dev worker.js --var ALLOWED_ORIGIN:http://localhost:8000 --port 8787`.
 
+## Generated phrases (optional)
+Besides the hand-written expressions, the page can load `data/<code>_phrases.json`, a larger list built from Wiktionary.
+1. `pip install simplemma`
+2. From the project root: `python3 tools/build_phrases.py fr es` (streams about 0.6 GB per language from kaikki.org and saves nothing but the result).
+   If that address no longer works, download the file from kaikki.org and pass it with `--input`.
+3. Commit `data/fr_phrases.json` and `data/es_phrases.json` (a few hundred KB each). Do not commit the downloaded dump.
+Hand-written expressions win when both cover the same words. Without these files the page still works.
+
 ## Add a language
 
 1. Download that language's frequency list from [FrequencyWords](https://github.com/hermitdave/FrequencyWords) (`content/2018/<code>/<code>_50k.txt`), keep only the first column, and save it as `data/<code>_words.txt`.
@@ -93,6 +104,7 @@ In each language pack, `knownMax` and `b2Max` set which frequency ranks count as
 
 ## Credits
 
+- Base-word table: built with [Simplemma](https://github.com/adbar/simplemma) (MIT).
 - Word frequencies: [FrequencyWords](https://github.com/hermitdave/FrequencyWords) by Hermit Dave, from OpenSubtitles, CC BY-SA 4.0.
-- Definitions: [Wiktionary](https://en.wiktionary.org), CC BY-SA.
+- Definitions and generated phrases: [Wiktionary](https://en.wiktionary.org), CC BY-SA, extracted by [wiktextract](https://github.com/tatuylonen/wiktextract) and published at [kaikki.org](https://kaikki.org).
 - Article extraction: [Readability.js](https://github.com/mozilla/readability) by Mozilla, Apache 2.0 (`vendor/Readability.js`).
