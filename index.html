@@ -64,7 +64,6 @@ main { max-width: 38rem; margin: 0 auto; min-width: 0; }
 .checks { border-top: 1px solid var(--rule); padding-top: 6px; }
 .checks .opt { display: flex; align-items: center; gap: 10px; margin: 0; min-height: 36px; font-size: 0.875rem; color: var(--fg); }
 .checks input { width: 18px; height: 18px; margin: 0; flex: none; }
-.now { font-family: var(--sans); font-size: 0.8125rem; line-height: 1.5; color: var(--muted); margin: 24px 0 14px; padding-top: 12px; border-top: 1px solid var(--rule); }
 .mark, .w {
   text-decoration-line: underline;
   text-decoration-style: dotted;
@@ -73,6 +72,8 @@ main { max-width: 38rem; margin: 0 auto; min-width: 0; }
   text-underline-offset: 4px;
 }
 .mark { color: var(--fg); }
+
+@media (max-width: 1179px) { #today { margin-top: 12px; } h1 { margin-top: 20px; } }
 
 @media (max-width: 600px) {
   .bar strong { flex-basis: 100%; }
@@ -119,7 +120,7 @@ button.btn:focus-visible { outline: 2px solid var(--hl); outline-offset: 2px; }
 
 .notice { font-family: var(--sans); font-size: 0.875rem; line-height: 1.5; border: 1px solid var(--rule); padding: 8px 12px; margin: 24px 0 0; }
 
-h1 { font-size: clamp(1.7rem, 5.5vw, 2.25rem); line-height: 1.15; font-weight: 700; margin: 32px 0 12px; text-wrap: balance; }
+h1 { font-size: clamp(1.7rem, 5.5vw, 2.25rem); line-height: 1.15; font-weight: 700; margin: 16px 0 12px; text-wrap: balance; }
 .dek { font-size: 1.1875rem; line-height: 1.5; margin: 0 0 12px; }
 .byline { font-family: var(--sans); font-size: 0.8125rem; line-height: 1.5; color: var(--muted); margin: 0 0 28px; }
 .byline a { color: var(--fg); }
@@ -245,8 +246,6 @@ select { font: inherit; font-size: 0.875rem; color: var(--fg); background: var(-
     <ul id="today-list"></ul>
   </details>
 
-  <p class="now">Now showing: <span id="mode"></span></p>
-
   <article id="article"></article>
 
   <p class="foot">
@@ -267,7 +266,7 @@ select { font: inherit; font-size: 0.875rem; color: var(--fg); background: var(-
 "use strict";
 
 var $ = function (id) { return document.getElementById(id); };
-var root = $("article"), tip = $("tip"), statusEl = $("status"), modeEl = $("mode"), goBtn = $("go");
+var root = $("article"), tip = $("tip"), statusEl = $("status"), goBtn = $("go");
 
 // ---------- Language packs ----------
 // Everything that depends on the language (word list, cognate rules, expressions, boilerplate) lives in langs/<code>.js.
@@ -376,7 +375,7 @@ function updateDiag() {
   if (!d || !LANG) return;
   d.textContent = " Language: " + LANG.name + ". Word lists: " + LANG.name + " " + (rank ? rank.size.toLocaleString("en-US") : "NOT LOADED (expected at " + LANG.words + ")") +
     ", English " + (en ? en.size.toLocaleString("en-US") : "NOT FOUND (expected at data/en_words.txt)") +
-    ", expressions " + (EXPRS ? EXPRS.length : "NOT FOUND (expected at " + LANG.exprs + ")") + ". Page version 21.";
+    ", expressions " + (EXPRS ? EXPRS.length : "NOT FOUND (expected at " + LANG.exprs + ")") + ". Page version 22.";
 }
 
 function updateSummary() { $("settings-sum").textContent = (LANG ? LANG.label : "") + " \u00b7 " + BANDS[userLevel]; }
@@ -651,7 +650,7 @@ Object.keys(LANGS).forEach(function (code) {
 });
 function savedLang() { try { return localStorage.getItem("reader-lang"); } catch (e) { return null; } }
 function saveLang(c) { try { localStorage.setItem("reader-lang", c); } catch (e) { /* storage unavailable */ } }
-function showSample() { render(LANG.sample); modeEl.textContent = LANG.sampleLabel; }
+function showSample() { render(LANG.sample); }
 
 // The address ends in #fr or #es, so each language has its own link that can be bookmarked.
 function hashLang() { var h = (location.hash || "").replace("#", ""); return LANGS[h] ? h : null; }
@@ -1196,7 +1195,6 @@ $("load").addEventListener("submit", function (ev) {
     .then(function (html) { var a = extract(html, finalUrl, feedTitles[url]); saveLang(a.langCode); return setLanguage(a.langCode).then(function () { syncHash(); loadToday(); return a; }); })
     .then(function (a) {
       if (!a.paras.length) throw new Error("No readable text was found on that page.");
-      modeEl.textContent = a.source || "article";
       render(a);
       setStatus("");
     })
