@@ -48,6 +48,7 @@ main { max-width: 38rem; margin: 0 auto; min-width: 0; }
 }
 .bar { align-items: center; }
 .bar strong { color: var(--fg); font-weight: 700; font-size: 1.0625rem; }
+.pick { display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; align-items: center; }
 .lang { display: flex; align-items: center; gap: 8px; font-size: 0.875rem; }
 .intro { font-family: var(--sans); font-size: 0.9375rem; line-height: 1.55; color: var(--fg); margin: 16px 0 0; }
 .key { font-family: var(--sans); font-size: 0.8125rem; line-height: 1.5; color: var(--muted); margin-top: 24px; padding-top: 12px; border-top: 1px solid var(--rule); }
@@ -107,6 +108,7 @@ h1 { font-size: clamp(1.7rem, 5.5vw, 2.25rem); line-height: 1.15; font-weight: 7
 article p.body { font-size: 1.125rem; line-height: 1.75; margin: 0 0 1.1em; max-width: 65ch; }
 
 .w { cursor: pointer; }
+.w.pend { text-decoration-color: transparent; }
 .w:hover, .w.on { background: var(--hl-soft); }
 .w:focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; }
 
@@ -183,8 +185,19 @@ select { font: inherit; font-size: 0.875rem; color: var(--fg); background: var(-
 <main>
   <div class="bar">
     <strong>News Reader</strong>
-    <label class="lang" for="lang">Language <select id="lang"></select></label>
+    <span class="pick">
+      <label class="lang" for="lang">Language <select id="lang"></select></label>
+      <label class="lang" for="level">My level <select id="level">
+        <option value="0">A1 (beginner)</option>
+        <option value="1">A2</option>
+        <option value="2">B1</option>
+        <option value="3">B2</option>
+        <option value="4">C1 (advanced)</option>
+      </select></label>
+    </span>
   </div>
+
+  <p class="intro">Read real news in the language you are learning. Paste a link to an article, or pick one from today's list. Underlined words show their meaning when you hover over them, or tap them on a phone.</p>
 
   <form class="load" id="load">
     <label for="f-url">Paste a link to a news article
@@ -205,7 +218,7 @@ select { font: inherit; font-size: 0.875rem; color: var(--fg); background: var(-
   <div class="key">
     <p class="now">Now showing: <span id="mode"></span></p>
     <p class="legend">
-      <span class="mark">Dotted orange</span> = words likely at B2/C1 level (<span id="count">0</span>)<br>
+      <span class="mark">Dotted orange</span> = words above your level (<span id="count">0</span>)<br>
       <span class="xmark">Solid blue</span> = fixed expressions (<span id="xcount">0</span>)
     </p>
     <details class="opts">
@@ -242,9 +255,13 @@ var root = $("article"), tip = $("tip"), statusEl = $("status"), modeEl = $("mod
 var LANGS = window.LANGS || {};
 var LANG = null;                    // the active language pack
 var packs = {};                     // code -> { rank, exprs, ready }
-var rank = null, lem = null, EXPRS = null;      // word ranks and compiled expressions of the active language
+var rank = null, lem = null, noDef = null, EXPRS = null;      // word ranks and compiled expressions of the active language
 var en = null, EN_MAX = 40000;      // English word ranks, used to spot cognates
 var hideCognates = true, showExpr = true;
+var userLevel = 2;   // B1: the same cutoff the page used before there was a level setting
+function savedLevel() { try { var v = parseInt(localStorage.getItem("reader-level"), 10); return v >= 0 && v <= 4 ? v : null; } catch (e) { return null; } }
+function saveLevel(v) { try { localStorage.setItem("reader-level", String(v)); } catch (e) { /* storage unavailable */ } }
+if (savedLevel() !== null) userLevel = savedLevel();
 
 function strip(s) { return s.normalize("NFD").replace(/[̀-ͯ]/g, ""); }
 function escRe(x) { return x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"); }
@@ -291,6 +308,8 @@ function findExpressions(text) {
   var lower = text.toLowerCase(), found = [];
   EXPRS.forEach(function (x, i) {
     if (x.needle && lower.indexOf(x.needle) === -1) return;
+    var xi = BANDS.indexOf(x.lvl);
+    if (xi !== -1 && xi <= userLevel) return;      // an expression at or below the reader's level is not marked
     var re = x.re || (x.re = new RegExp(x.src, "giu")), m;
     re.lastIndex = 0;
     while ((m = re.exec(text))) {
@@ -338,18 +357,18 @@ function updateDiag() {
   if (!d || !LANG) return;
   d.textContent = " Language: " + LANG.name + ". Word lists: " + LANG.name + " " + (rank ? rank.size.toLocaleString("en-US") : "NOT LOADED (expected at " + LANG.words + ")") +
     ", English " + (en ? en.size.toLocaleString("en-US") : "NOT FOUND (expected at data/en_words.txt)") +
-    ", expressions " + (EXPRS ? EXPRS.length : "NOT FOUND (expected at " + LANG.exprs + ")") + ". Page version 18.";
+    ", expressions " + (EXPRS ? EXPRS.length : "NOT FOUND (expected at " + LANG.exprs + ")") + ". Page version 20.";
 }
 
 function setLanguage(code) {
   var L = LANGS[code];
   if (!L) return Promise.resolve();
-  LANG = L; rank = null; lem = null; EXPRS = null;
+  LANG = L; rank = null; lem = null; noDef = null; EXPRS = null;
   root.lang = L.code;
   $("lang").value = code;
   $("f-url").placeholder = L.placeholder;
   return loadPack(code).then(function () {
-    if (LANG === L) { rank = packs[code].rank; lem = packs[code].lem; EXPRS = packs[code].exprs; }
+    if (LANG === L) { rank = packs[code].rank; lem = packs[code].lem; EXPRS = packs[code].exprs; noDef = loadNoDef(code); }
   }, function () {}).then(function () {
     if (LANG === L && !rank) setStatus("The " + L.name + " word list did not load, so no words are underlined.", true);
     updateDiag();
@@ -372,7 +391,7 @@ function isCognate(word) {
     var r = en.get(cs[j]);
     if (r !== undefined && r <= EN_MAX) return true;
   }
-  return nearEnglish(cs);
+  return nearEnglish(cs, strip(raw).length);
 }
 
 // Long words that differ from an English word by one letter ("recommandation" / "recommendation") are
@@ -402,7 +421,8 @@ function within(a, b, max) {
   }
   return prev[b.length] <= max;
 }
-function nearEnglish(cands) {
+function nearEnglish(cands, len) {
+  if (len < 8) return false;     // "scrutin" is not "scrutiny", so short words must match exactly
   if (!enByPrefix) buildEnIndex();
   for (var i = 0; i < cands.length; i++) {
     var c = strip(cands[i]);
@@ -416,22 +436,33 @@ function nearEnglish(cands) {
 
 // ---------- Word levels (estimated from frequency rank) ----------
 // Words ranked 1..knownMax are everyday vocabulary. Past that, B2 up to b2Max, then C1.
+// The reader picks a level (A1-C1). Words in that band or an easier one are left alone; harder ones are underlined.
+// Band edges are frequency ranks: [A1, A2, B1, B2, C1]. Anything rarer is C2. B1 matches the old "everyday" cutoff.
+var BANDS = ["A1", "A2", "B1", "B2", "C1", "C2"];
+function bandOf(r) {
+  var b = LANG.bands || [800, 2500, LANG.knownMax, LANG.b2Max, 40000];
+  for (var i = 0; i < b.length; i++) if (r <= b[i]) return i;
+  return b.length;
+}
 function levelOf(token) {
-  if (token.length < LANG.minLen) return "";
+  if (token.length < (userLevel <= 1 ? Math.min(3, LANG.minLen) : LANG.minLen)) return "";
   var first = token.charAt(0);
   if (first !== first.toLowerCase()) return "";          // capitalised: names, sentence starts
   var w = LANG.norm(token);
+  if (LANG.numbers && LANG.numbers.test(strip(w))) return "";
+  if (noDef && noDef.has(w)) return "";        // a word Wiktionary had no entry for, when it was tapped before
   var r = rank.get(w);
   if (r === undefined) {
     if (token.indexOf("-") !== -1 || token.length < 6) return "";  // unknown hyphenated or short: skip
-    return hideCognates && isCognate(token) ? "" : "C1";
+    return hideCognates && isCognate(token) ? "" : "C2";
   }
   // An inflected form counts as its base word: "apprenons" is as common as "apprendre".
   var base = lem && lem.get(w);
   if (base) { var br = rank.get(base); if (br !== undefined && br < r) r = br; }
-  if (r <= LANG.knownMax) return "";
+  var bi = bandOf(r);
+  if (bi <= userLevel) return "";
   if (hideCognates && (isCognate(token) || (base && isCognate(base)))) return "";
-  return r <= LANG.b2Max ? "B2" : "C1";
+  return BANDS[bi];
 }
 
 // ---------- Rendering (DOM only, never innerHTML with article text) ----------
@@ -449,6 +480,7 @@ function addWords(parent, text) {
     var s = document.createElement("span");
     s.className = "w"; s.tabIndex = 0; s.setAttribute("role", "button");
     s.dataset.word = m[0]; s.dataset.lvl = lvl;
+    if (rank.get(LANG.norm(m[0])) === undefined) s.classList.add("pend");   // not in the word list: shown once Wiktionary confirms it exists
     s.textContent = m[0];
     parent.appendChild(s);
     count++;
@@ -513,6 +545,80 @@ function render(a) {
   a.paras.forEach(function (p) { root.appendChild(el("p", "body", p)); });
   $("count").textContent = count;
   $("xcount").textContent = xcount;
+  verifyUnknown();
+}
+
+// ---------- Words that are not real words (brands, names, typos) ----------
+// A word missing from the frequency list is only underlined if Wiktionary has a page for it (or for its base word).
+// The check runs after the article is shown; if it cannot run, the words are underlined anyway.
+var verifyToken = 0, pageCache = {};
+
+function updateCounts() { $("count").textContent = document.querySelectorAll("#article .w").length; }
+function unwrap(span) {
+  var p = span.parentNode; if (!p) return;
+  p.replaceChild(document.createTextNode(span.textContent), span);
+  p.normalize();
+}
+function existingPages(titles, host) {
+  var chunks = [];
+  for (var i = 0; i < titles.length; i += 50) chunks.push(titles.slice(i, i + 50));
+  return Promise.all(chunks.map(function (ch) {
+    var url = "https://" + host + ".wiktionary.org/w/api.php?action=query&format=json&origin=*&titles=" + encodeURIComponent(ch.join("|"));
+    return fetch(url).then(function (r) { if (!r.ok) throw new Error("api"); return r.json(); }).then(function (j) {
+      var q = j.query || {}, norm = {}, ok = {};
+      (q.normalized || []).forEach(function (n) { norm[n.from] = n.to; });
+      Object.keys(q.pages || {}).forEach(function (id) { var pg = q.pages[id]; if (!("missing" in pg) && !("invalid" in pg)) ok[pg.title] = true; });
+      var res = {}; ch.forEach(function (t) { if (ok[norm[t] || t]) res[t] = true; });
+      return res;
+    });
+  })).then(function (list) { var all = {}; list.forEach(function (o) { Object.keys(o).forEach(function (k) { all[k] = true; }); }); return all; });
+}
+function verifyUnknown() {
+  var L = LANG, mine = ++verifyToken;
+  var spans = Array.prototype.slice.call(document.querySelectorAll("#article .w.pend"));
+  if (!spans.length) return;
+  var byWord = {}, titles = {}, ask = {};
+  spans.forEach(function (s) { var w = L.norm(s.dataset.word); (byWord[w] = byWord[w] || []).push(s); });
+  Object.keys(byWord).forEach(function (w) {
+    var c = [w];
+    if (lem && lem.get(w)) c.push(lem.get(w));
+    L.guessLemmas(w).slice(0, 4).forEach(function (g) { c.push(g); });
+    titles[w] = c;
+    c.forEach(function (t) { if (pageCache[L.code + ":" + t] === undefined) ask[t] = true; });
+  });
+  var todo = Object.keys(ask);
+  var step = todo.length ? existingPages(todo, "en").then(function (found) {
+    var missing = todo.filter(function (t) { return !found[t]; });
+    todo.forEach(function (t) { if (found[t]) pageCache[L.code + ":" + t] = true; });
+    return missing.length ? existingPages(missing, L.wikt).then(function (f2) {
+      missing.forEach(function (t) { pageCache[L.code + ":" + t] = !!f2[t]; });
+    }) : null;
+  }) : Promise.resolve();
+  step.then(function () {
+    if (mine !== verifyToken || LANG !== L) return;
+    Object.keys(byWord).forEach(function (w) {
+      var real = titles[w].some(function (t) { return pageCache[L.code + ":" + t]; });
+      byWord[w].forEach(function (s) { if (real) s.classList.remove("pend"); else unwrap(s); });
+    });
+    updateCounts();
+  }).catch(function () {
+    spans.forEach(function (s) { s.classList.remove("pend"); });   // could not check: underline them as before
+  });
+}
+
+// Words tapped that turned out to have no entry are remembered on this device and no longer underlined.
+function loadNoDef(code) {
+  try { return new Set(JSON.parse(localStorage.getItem("noDef-" + code) || "[]")); } catch (e) { return new Set(); }
+}
+function forgetWord(word) {
+  var w = LANG.norm(word);
+  if (!noDef) noDef = new Set();
+  noDef.add(w);
+  try { localStorage.setItem("noDef-" + LANG.code, JSON.stringify(Array.from(noDef).slice(-500))); } catch (e) { /* storage unavailable */ }
+  Array.prototype.slice.call(document.querySelectorAll("#article .w")).forEach(function (s) {
+    if (s !== current && LANG.norm(s.dataset.word) === w) unwrap(s);
+  });
+  updateCounts();
 }
 
 // ---------- Starting up and switching languages ----------
@@ -635,12 +741,12 @@ function loadToday() {
 }
 
 // ---------- Definitions from Wiktionary ----------
-var defCache = new Map();
+var defCache = new Map(), wiktErrors = 0;
 
 function wiktFetch(host, term) {
   return fetch("https://" + host + ".wiktionary.org/api/rest_v1/page/definition/" + encodeURIComponent(term), { headers: { accept: "application/json" } })
-    .then(function (r) { return r.ok ? r.json() : null; })
-    .catch(function () { return null; });
+    .then(function (r) { if (!r.ok && r.status !== 404) wiktErrors++; return r.ok ? r.json() : null; })
+    .catch(function () { wiktErrors++; return null; });
 }
 function wikt(term) { return wiktFetch("en", term); }            // English Wiktionary: definitions in English
 function wiktNative(term) { return wiktFetch(LANG.wikt, term); } // the language's own Wiktionary: definitions in that language
@@ -757,7 +863,7 @@ function baseDefinitions(cands, verbish) {
 }
 
 function lookup(word) {
-  var L = LANG, key = L.norm(word), ck = L.code + ":" + key;
+  var L = LANG, key = L.norm(word), ck = L.code + ":" + key, e0 = wiktErrors;
   if (defCache.has(ck)) return defCache.get(ck);
   var p = wikt(key).then(function (data) {
     var entries = data && data[L.wikt];
@@ -791,6 +897,10 @@ function lookup(word) {
       var defs = own.slice(0, 2).concat(got.defs).slice(0, 4);
       return { lemma: got.lemma, form: formText, defs: defs, pos: got.defs[0] ? got.defs[0].pos : "" };
     });
+  }).then(function (info) {
+    // If Wiktionary could not be reached, say so and do not remember the empty answer.
+    if ((info.none || !info.defs || !info.defs.length) && wiktErrors > e0) { info.transient = true; defCache.delete(ck); }
+    return info;
   });
   defCache.set(ck, p);
   return p;
@@ -835,6 +945,8 @@ function fillTip(word, lvl, info) {
     } else {
       tip.appendChild(note("No definition found for this form."));
     }
+    if (info.transient) tip.appendChild(note("Wiktionary could not be reached just now, so try again in a moment."));
+    else { tip.appendChild(note("This word will not be underlined again on this device.")); forgetWord(word); }
     return;
   }
   // The heading is the word exactly as written in the article; the base word it comes from goes on the line below.
@@ -899,6 +1011,13 @@ document.addEventListener("keydown", function (e) { if (e.key === "Escape") hide
 window.addEventListener("scroll", function () { if (current) hideTip(); }, { passive: true });
 window.addEventListener("resize", function () { if (current) hideTip(); });
 
+$("level").value = String(userLevel);
+$("level").addEventListener("change", function (e) {
+  userLevel = parseInt(e.target.value, 10);
+  saveLevel(userLevel);
+  hideTip();
+  if (lastArticle) render(lastArticle);
+});
 $("show-expr").addEventListener("change", function (e) {
   showExpr = e.target.checked;
   if (lastArticle) render(lastArticle);

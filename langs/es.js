@@ -163,11 +163,15 @@ window.LANGS.es = {
   words: "data/es_words.txt",
   exprs: "data/es_expressions.json",
   lemmas: "data/es_lemmas.txt",
+  // Number words (trece, veintiséis, cuarenta, quinientos, sexto) are never worth underlining.
+  numbers: new RegExp("^(?:cero|uno|una|un|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce|trece|catorce|quince|dieciseis|diecisiete|dieciocho|diecinueve|veinte|veintiun[oa]?|veintidos|veintitres|veinticuatro|veinticinco|veintiseis|veintisiete|veintiocho|veintinueve|treinta|cuarenta|cincuenta|sesenta|setenta|ochenta|noventa|cien|cientos?|(?:dos|tres|cuatro|quin|seis|sete|ocho|nove)cient[oa]s|mil|millon|millones|billon|billones|prim[eo]r[oa]?s?|segund[oa]s?|tercer[oa]?s?|cuart[oa]s?|quint[oa]s?|sext[oa]s?|septim[oa]s?|octav[oa]s?|noven[oa]s?)$"),
   phrases: "data/es_phrases.json",
   // "^" in a pattern: the reflexive pronoun before the verb, with the auxiliary if there is one (se dio, se ha dado, nos dimos)
   reflexive: "(?:me|te|se|nos|os)(?:\\s+(?:he|has|ha|hemos|han|había|habías|habíamos|habían|hubo|habrá|habrían|habría))?",
   placeholder: "https://elpais.com/...",
   knownMax: 9000, b2Max: 25000, minLen: 5,
+  // Frequency-rank edges for A1, A2, B1, B2, C1 (rarer than the last edge is C2). B1 = knownMax, B2 = b2Max.
+  bands: [800, 2500, 9000, 25000, 40000],
   token: /\p{L}+(?:-\p{L}+)*/gu,
   norm: function (t) { return t.toLowerCase(); },
   falseFriends: FALSE_FRIENDS,

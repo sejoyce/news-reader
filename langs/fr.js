@@ -111,11 +111,19 @@ window.LANGS.fr = {
   words: "data/fr_words.txt",
   exprs: "data/fr_expressions.json",
   lemmas: "data/fr_lemmas.txt",
+  // Number words (treize, trente-six, vingt-et-un, quatorzième) are never worth underlining.
+  numbers: (function () {
+    var n = "zero|un|une|deux|trois|quatre|cinq|six|sept|huit|neuf|dix|onze|douze|treize|quatorze|quinze|seize|vingts?|trente|quarante|cinquante|soixante|septante|huitante|octante|nonante|cents?|mille|mil|millions?|milliards?|et";
+    var o = "premi(?:er|ere)s?|(?:deux|trois|quatr|cinqu|six|sept|huit|neuv|diz|onz|douz|treiz|quatorz|quinz|seiz|vingt|trent|quarant|cinquant|soixant|cent|mill|million|milliard)iemes?";
+    return new RegExp("^(?:(?:" + n + ")(?:-(?:" + n + "))*|" + o + ")$");
+  })(),
   phrases: "data/fr_phrases.json",
   // "^" in a pattern: the reflexive pronoun before the verb, with the auxiliary if there is one (se rend, s'est rendu, nous nous sommes rendus)
   reflexive: "(?:(?:me|te|se|nous|vous)(?:\\s+(?:suis|es|est|sommes|êtes|sont|étais|était|étions|étiez|étaient|serai|sera|serons|serez|seront|serais|serait|serions|seriez|seraient|sois|soit|soyons|soyez|soient|fus|fut|fûmes|fûtes|furent))?|(?:m|t|s)['’](?:(?:suis|es|est|étais|était|étions|étiez|étaient|serai|sera|serais|serait|sois|soit|fus|fut)(?=\\s))?)",
   placeholder: "https://www.lemonde.fr/...",
   knownMax: 9000, b2Max: 25000, minLen: 5,
+  // Frequency-rank edges for A1, A2, B1, B2, C1 (rarer than the last edge is C2). B1 = knownMax, B2 = b2Max.
+  bands: [800, 2500, 9000, 25000, 40000],
   token: /aujourd['’]hui|\p{L}+(?:-\p{L}+)*/gu,
   norm: function (t) { return t.toLowerCase().replace(/’/g, "'"); },
   falseFriends: FALSE_FRIENDS,
