@@ -36,28 +36,35 @@ body {
 main { max-width: 38rem; margin: 0 auto; min-width: 0; }
 
 .bar {
+  position: relative;
   font-family: var(--sans);
   font-size: 0.8125rem;
   color: var(--muted);
   display: flex;
   flex-wrap: wrap;
-  gap: 0.25rem 1rem;
+  gap: 0.5rem 1rem;
   justify-content: space-between;
+  align-items: center;
   padding-bottom: 12px;
   border-bottom: 1px solid var(--rule);
 }
-.bar { align-items: center; }
 .bar strong { color: var(--fg); font-weight: 700; font-size: 1.0625rem; }
-.pick { display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; align-items: center; }
-.lang { display: flex; align-items: center; gap: 8px; font-size: 0.875rem; }
-.intro { font-family: var(--sans); font-size: 0.9375rem; line-height: 1.55; color: var(--fg); margin: 16px 0 0; }
-.key { font-family: var(--sans); font-size: 0.8125rem; line-height: 1.5; color: var(--muted); margin-top: 24px; padding-top: 12px; border-top: 1px solid var(--rule); }
-.key p { margin: 0 0 6px; }
-.opts summary { cursor: pointer; width: fit-content; color: var(--muted); text-decoration: underline; text-underline-offset: 3px; }
-.opts summary:focus-visible { outline: 2px solid var(--hl); outline-offset: 2px; }
-
-.opt { display: flex; gap: 8px; align-items: center; font-family: var(--sans); font-size: 0.875rem; color: var(--muted); margin-top: 10px; cursor: pointer; }
-.legend { color: var(--fg); }
+.tools { display: flex; gap: 8px; }
+.tbtn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 40px; padding: 0 12px; font: 600 0.875rem var(--sans); color: var(--fg); background: var(--bg); border: 1px solid #999; border-radius: 6px; cursor: pointer; }
+.tbtn[aria-expanded="true"] { background: #f2f2f2; border-color: var(--fg); }
+.tbtn:focus-visible { outline: 2px solid var(--hl); outline-offset: 2px; }
+.tbtn svg { flex: none; }
+.panel { position: absolute; right: 0; top: calc(100% + 6px); z-index: 20; width: min(21rem, 100%); box-sizing: border-box; padding: 16px; background: var(--bg); color: var(--fg); border: 1px solid #bbb; border-radius: 10px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.16); }
+.panel[hidden] { display: none; }
+.panel p { margin: 0 0 10px; font-size: 0.875rem; line-height: 1.45; }
+.panel .kh { margin-bottom: 10px; font-size: 0.75rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+.panel .sub { font-size: 0.8125rem; color: var(--muted); }
+.field { display: flex; flex-direction: column; gap: 4px; margin-bottom: 12px; font-size: 0.8125rem; font-weight: 600; }
+.field select { height: 40px; font-weight: 400; font-size: 0.875rem; border-radius: 6px; padding: 0 10px; }
+.checks { border-top: 1px solid var(--rule); padding-top: 6px; }
+.checks .opt { display: flex; align-items: center; gap: 10px; margin: 0; min-height: 36px; font-size: 0.875rem; color: var(--fg); }
+.checks input { width: 18px; height: 18px; margin: 0; flex: none; }
+.now { font-family: var(--sans); font-size: 0.8125rem; line-height: 1.5; color: var(--muted); margin: 24px 0 14px; padding-top: 12px; border-top: 1px solid var(--rule); }
 .mark, .w {
   text-decoration-line: underline;
   text-decoration-style: dotted;
@@ -66,6 +73,17 @@ main { max-width: 38rem; margin: 0 auto; min-width: 0; }
   text-underline-offset: 4px;
 }
 .mark { color: var(--fg); }
+
+@media (max-width: 600px) {
+  .bar strong { flex-basis: 100%; }
+  .tools { flex: 1 1 100%; }
+  .tbtn { flex: 1; height: 44px; }
+  .tbtn:first-child { flex: 2; }
+  .panel { position: static; flex-basis: 100%; width: auto; box-shadow: none; background: #fafafa; }
+  .field select { height: 44px; font-size: 1rem; }
+  .checks .opt { min-height: 44px; }
+  .checks input { width: 20px; height: 20px; }
+}
 
 form.load { margin-top: 16px; font-family: var(--sans); }
 form.load label { display: grid; gap: 6px; font-size: 0.875rem; font-weight: 600; color: var(--fg); min-width: 0; }
@@ -185,16 +203,30 @@ select { font: inherit; font-size: 0.875rem; color: var(--fg); background: var(-
 <main>
   <div class="bar">
     <strong>News Reader</strong>
-    <span class="pick">
-      <label class="lang" for="lang">Language <select id="lang"></select></label>
-      <label class="lang" for="level">My level <select id="level">
+    <div class="tools">
+      <button type="button" class="tbtn" id="settings-btn" aria-expanded="false" aria-controls="settings-panel"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"></path></svg><span>Settings &middot; <span id="settings-sum"></span></span></button>
+      <button type="button" class="tbtn" id="key-btn" aria-expanded="false" aria-controls="key-panel"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3"></path><path d="M12 17h.01"></path></svg><span>Key</span></button>
+    </div>
+    <div class="panel" id="settings-panel" role="group" aria-label="Settings" hidden>
+      <label class="field" for="lang">Language <select id="lang"></select></label>
+      <label class="field" for="level">My level <select id="level">
         <option value="0">A1 (beginner)</option>
         <option value="1">A2</option>
         <option value="2">B1</option>
         <option value="3">B2</option>
         <option value="4">C1 (advanced)</option>
       </select></label>
-    </span>
+      <div class="checks">
+        <label class="opt" for="hide-cog"><input type="checkbox" id="hide-cog" checked> Hide words that look like English</label>
+        <label class="opt" for="show-expr"><input type="checkbox" id="show-expr" checked> Mark fixed expressions</label>
+      </div>
+    </div>
+    <div class="panel" id="key-panel" role="group" aria-label="What the underlines mean" hidden>
+      <p class="kh">What the underlines mean</p>
+      <p><span class="mark">Dotted underline</span> (<span id="count">0</span>)<br><span class="sub">A word above your level. Hover over it, or tap it on a phone, to see its meaning.</span></p>
+      <p><span class="xmark">Solid underline</span> (<span id="xcount">0</span>)<br><span class="sub">A fixed expression, read as a whole.</span></p>
+      <p class="sub">Change your level in Settings to see more or fewer words.</p>
+    </div>
   </div>
 
   <form class="load" id="load">
@@ -213,18 +245,7 @@ select { font: inherit; font-size: 0.875rem; color: var(--fg); background: var(-
     <ul id="today-list"></ul>
   </details>
 
-  <div class="key">
-    <p class="now">Now showing: <span id="mode"></span></p>
-    <p class="legend">
-      <span class="mark">Dotted orange</span> = words above your level (<span id="count">0</span>)<br>
-      <span class="xmark">Solid blue</span> = fixed expressions (<span id="xcount">0</span>)
-    </p>
-    <details class="opts">
-      <summary>Display options</summary>
-      <label class="opt" for="hide-cog"><input type="checkbox" id="hide-cog" checked> Hide words that look like English (cognates)</label>
-      <label class="opt" for="show-expr"><input type="checkbox" id="show-expr" checked> Mark fixed expressions</label>
-    </details>
-  </div>
+  <p class="now">Now showing: <span id="mode"></span></p>
 
   <article id="article"></article>
 
@@ -355,9 +376,10 @@ function updateDiag() {
   if (!d || !LANG) return;
   d.textContent = " Language: " + LANG.name + ". Word lists: " + LANG.name + " " + (rank ? rank.size.toLocaleString("en-US") : "NOT LOADED (expected at " + LANG.words + ")") +
     ", English " + (en ? en.size.toLocaleString("en-US") : "NOT FOUND (expected at data/en_words.txt)") +
-    ", expressions " + (EXPRS ? EXPRS.length : "NOT FOUND (expected at " + LANG.exprs + ")") + ". Page version 20.";
+    ", expressions " + (EXPRS ? EXPRS.length : "NOT FOUND (expected at " + LANG.exprs + ")") + ". Page version 21.";
 }
 
+function updateSummary() { $("settings-sum").textContent = (LANG ? LANG.label : "") + " \u00b7 " + BANDS[userLevel]; }
 function setLanguage(code) {
   var L = LANGS[code];
   if (!L) return Promise.resolve();
@@ -370,6 +392,7 @@ function setLanguage(code) {
   }, function () {}).then(function () {
     if (LANG === L && !rank) setStatus("The " + L.name + " word list did not load, so no words are underlined.", true);
     updateDiag();
+    updateSummary();
   });
 }
 
@@ -1010,9 +1033,34 @@ window.addEventListener("scroll", function () { if (current) hideTip(); }, { pas
 window.addEventListener("resize", function () { if (current) hideTip(); });
 
 $("level").value = String(userLevel);
+// The Settings and Key buttons open small panels. Only one is open at a time; Escape or a click elsewhere closes it.
+var PANELS = [["settings-btn", "settings-panel"], ["key-btn", "key-panel"]];
+function closePanels(except) {
+  var was = null;
+  PANELS.forEach(function (p) {
+    if (p[0] === except || $(p[1]).hidden) return;
+    was = p[0]; $(p[1]).hidden = true; $(p[0]).setAttribute("aria-expanded", "false");
+  });
+  return was;
+}
+PANELS.forEach(function (p) {
+  $(p[0]).addEventListener("click", function () {
+    var opening = $(p[1]).hidden;
+    closePanels(p[0]); hideTip();
+    $(p[1]).hidden = !opening;
+    this.setAttribute("aria-expanded", opening ? "true" : "false");
+  });
+});
+document.addEventListener("click", function (e) { if (!e.target.closest(".bar")) closePanels(); });
+document.addEventListener("keydown", function (e) {
+  if (e.key !== "Escape") return;
+  var b = closePanels();
+  if (b) $(b).focus();
+});
 $("level").addEventListener("change", function (e) {
   userLevel = parseInt(e.target.value, 10);
   saveLevel(userLevel);
+  updateSummary();
   hideTip();
   if (lastArticle) render(lastArticle);
 });
@@ -1148,10 +1196,9 @@ $("load").addEventListener("submit", function (ev) {
     .then(function (html) { var a = extract(html, finalUrl, feedTitles[url]); saveLang(a.langCode); return setLanguage(a.langCode).then(function () { syncHash(); loadToday(); return a; }); })
     .then(function (a) {
       if (!a.paras.length) throw new Error("No readable text was found on that page.");
-      modeEl.textContent = "Reading: " + a.source;
+      modeEl.textContent = a.source || "article";
       render(a);
       setStatus("");
-      window.scrollTo({ top: Math.max(0, root.getBoundingClientRect().top + window.scrollY - 16), behavior: "smooth" });
     })
     .catch(function (e) { setStatus(e && e.message ? e.message : "Something went wrong.", true); })
     .then(function () { goBtn.disabled = false; });
