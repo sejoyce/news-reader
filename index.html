@@ -215,7 +215,8 @@ select { font: inherit; font-size: 0.875rem; color: var(--fg); background: var(-
         <option value="1">A2</option>
         <option value="2">B1</option>
         <option value="3">B2</option>
-        <option value="4">C1 (advanced)</option>
+        <option value="4">C1</option>
+        <option value="5">C2 (advanced)</option>
       </select></label>
       <div class="checks">
         <label class="opt" for="hide-cog"><input type="checkbox" id="hide-cog" checked> Hide words that look like English</label>
@@ -224,9 +225,9 @@ select { font: inherit; font-size: 0.875rem; color: var(--fg); background: var(-
     </div>
     <div class="panel" id="key-panel" role="group" aria-label="What the underlines mean" hidden>
       <p class="kh">What the underlines mean</p>
-      <p><span class="mark">Dotted underline</span> (<span id="count">0</span>)<br><span class="sub">A word above your level. Hover over it, or tap it on a phone, to see its meaning.</span></p>
+      <p><span class="mark">Dotted underline</span> (<span id="count">0</span>)<br><span class="sub">A word at your level or above. Hover over it, or tap it on a phone, to see its meaning.</span></p>
       <p><span class="xmark">Solid underline</span> (<span id="xcount">0</span>)<br><span class="sub">A fixed expression, read as a whole.</span></p>
-      <p class="sub">Change your level in Settings to see more or fewer words.</p>
+      <p class="sub">Words at your level and above are underlined. Change your level in Settings to see more or fewer.</p>
     </div>
   </div>
 
@@ -276,9 +277,12 @@ var packs = {};                     // code -> { rank, exprs, ready }
 var rank = null, lem = null, noDef = null, EXPRS = null;      // word ranks and compiled expressions of the active language
 var en = null, EN_MAX = 40000;      // English word ranks, used to spot cognates
 var hideCognates = true, showExpr = true;
-var userLevel = 2;   // B1: the same cutoff the page used before there was a level setting
-function savedLevel() { try { var v = parseInt(localStorage.getItem("reader-level"), 10); return v >= 0 && v <= 4 ? v : null; } catch (e) { return null; } }
-function saveLevel(v) { try { localStorage.setItem("reader-level", String(v)); } catch (e) { /* storage unavailable */ } }
+// The level is the band you are working on: words at that level and above are underlined, easier ones are not.
+// B2 underlines the same words the page did before there was a level setting. (Key renamed from "reader-level",
+// which used the old meaning "only above this level", so an old saved value would now mean something different.)
+var userLevel = 3;
+function savedLevel() { try { var v = parseInt(localStorage.getItem("reader-level-v2"), 10); return v >= 0 && v <= 5 ? v : null; } catch (e) { return null; } }
+function saveLevel(v) { try { localStorage.setItem("reader-level-v2", String(v)); } catch (e) { /* storage unavailable */ } }
 if (savedLevel() !== null) userLevel = savedLevel();
 
 function strip(s) { return s.normalize("NFD").replace(/[̀-ͯ]/g, ""); }
@@ -327,7 +331,7 @@ function findExpressions(text) {
   EXPRS.forEach(function (x, i) {
     if (x.needle && lower.indexOf(x.needle) === -1) return;
     var xi = BANDS.indexOf(x.lvl);
-    if (xi !== -1 && xi <= userLevel) return;      // an expression at or below the reader's level is not marked
+    if (xi !== -1 && xi < userLevel) return;       // an expression below the reader's level is not marked
     var re = x.re || (x.re = new RegExp(x.src, "giu")), m;
     re.lastIndex = 0;
     while ((m = re.exec(text))) {
@@ -375,7 +379,7 @@ function updateDiag() {
   if (!d || !LANG) return;
   d.textContent = " Language: " + LANG.name + ". Word lists: " + LANG.name + " " + (rank ? rank.size.toLocaleString("en-US") : "NOT LOADED (expected at " + LANG.words + ")") +
     ", English " + (en ? en.size.toLocaleString("en-US") : "NOT FOUND (expected at data/en_words.txt)") +
-    ", expressions " + (EXPRS ? EXPRS.length : "NOT FOUND (expected at " + LANG.exprs + ")") + ". Page version 22.";
+    ", expressions " + (EXPRS ? EXPRS.length : "NOT FOUND (expected at " + LANG.exprs + ")") + ". Page version 23.";
 }
 
 function updateSummary() { $("settings-sum").textContent = (LANG ? LANG.label : "") + " \u00b7 " + BANDS[userLevel]; }
@@ -464,12 +468,17 @@ function bandOf(r) {
   for (var i = 0; i < b.length; i++) if (r <= b[i]) return i;
   return b.length;
 }
+// The shortest word worth marking shrinks as the level drops, so a beginner can look up small words too.
+var MIN_LEN = [2, 3, 4];   // A1, A2, B1; B2 and above use the language's own minLen
 function levelOf(token) {
-  if (token.length < (userLevel <= 1 ? Math.min(3, LANG.minLen) : LANG.minLen)) return "";
-  var first = token.charAt(0);
-  if (first !== first.toLowerCase()) return "";          // capitalised: names, sentence starts
+  if (token.length < (userLevel < MIN_LEN.length ? Math.min(MIN_LEN[userLevel], LANG.minLen) : LANG.minLen)) return "";
   var w = LANG.norm(token);
-  if (LANG.numbers && LANG.numbers.test(strip(w))) return "";
+  var first = token.charAt(0);
+  if (first !== first.toLowerCase()) {
+    // Capitalised: usually a name, so skipped. For beginners a capital that is also a common word (a sentence start) is marked.
+    if (userLevel > 1 || !rank.has(w)) return "";
+  }
+  if (userLevel >= 2 && LANG.numbers && LANG.numbers.test(strip(w))) return "";   // beginners still get the number words
   if (noDef && noDef.has(w)) return "";        // a word Wiktionary had no entry for, when it was tapped before
   var r = rank.get(w);
   if (r === undefined) {
@@ -480,7 +489,7 @@ function levelOf(token) {
   var base = lem && lem.get(w);
   if (base) { var br = rank.get(base); if (br !== undefined && br < r) r = br; }
   var bi = bandOf(r);
-  if (bi <= userLevel) return "";
+  if (bi < userLevel) return "";
   if (hideCognates && (isCognate(token) || (base && isCognate(base)))) return "";
   return BANDS[bi];
 }
@@ -1031,6 +1040,9 @@ document.addEventListener("keydown", function (e) { if (e.key === "Escape") hide
 window.addEventListener("scroll", function () { if (current) hideTip(); }, { passive: true });
 window.addEventListener("resize", function () { if (current) hideTip(); });
 
+// Beginners need the English look-alikes too ("chat" is a cat), so the hide option starts off at A1 and A2 and on from B1. It can still be changed by hand.
+function syncCognateDefault() { hideCognates = userLevel >= 2; $("hide-cog").checked = hideCognates; }
+syncCognateDefault();
 $("level").value = String(userLevel);
 // The Settings and Key buttons open small panels. Only one is open at a time; Escape or a click elsewhere closes it.
 var PANELS = [["settings-btn", "settings-panel"], ["key-btn", "key-panel"]];
@@ -1060,6 +1072,7 @@ $("level").addEventListener("change", function (e) {
   userLevel = parseInt(e.target.value, 10);
   saveLevel(userLevel);
   updateSummary();
+  syncCognateDefault();
   hideTip();
   if (lastArticle) render(lastArticle);
 });
