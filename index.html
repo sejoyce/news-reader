@@ -383,7 +383,7 @@ function updateDiag() {
   if (!d || !LANG) return;
   d.textContent = " Language: " + LANG.name + ". Word lists: " + LANG.name + " " + (rank ? rank.size.toLocaleString("en-US") : "NOT LOADED (expected at " + LANG.words + ")") +
     ", English " + (en ? en.size.toLocaleString("en-US") : "NOT FOUND (expected at data/en_words.txt)") +
-    ", expressions " + (EXPRS ? EXPRS.length : "NOT FOUND (expected at " + LANG.exprs + ")") + ". Page version 25.";
+    ", expressions " + (EXPRS ? EXPRS.length : "NOT FOUND (expected at " + LANG.exprs + ")") + ". Page version 26.";
 }
 
 function updateSummary() { $("settings-sum").textContent = (LANG ? LANG.label : "") + " \u00b7 " + BANDS[userLevel]; }
@@ -474,6 +474,15 @@ function bandOf(r) {
 }
 // The shortest word worth marking shrinks as the level drops, so a beginner can look up small words too.
 var MIN_LEN = [2, 3, 4];   // A1, A2, B1; B2 and above use the language's own minLen
+// Everyday basics that the subtitle list ranks too low (days, months, seasons) are fixed at A1, whatever their frequency.
+function basicBand(w) {
+  if (!LANG.basicMap) {
+    var m = new Map(), b = LANG.basics || {};
+    Object.keys(b).forEach(function (band) { b[band].split(/\s+/).forEach(function (x) { if (x) m.set(LANG.norm(x), BANDS.indexOf(band)); }); });
+    LANG.basicMap = m;
+  }
+  return LANG.basicMap.get(w);
+}
 function levelOf(token) {
   if (token.length < (userLevel < MIN_LEN.length ? Math.min(MIN_LEN[userLevel], LANG.minLen) : LANG.minLen)) return "";
   var w = LANG.norm(token);
@@ -483,6 +492,8 @@ function levelOf(token) {
     if (userLevel > 1 || !rank.has(w)) return "";
   }
   if (userLevel >= 2 && LANG.numbers && LANG.numbers.test(strip(w))) return "";   // beginners still get the number words
+  var bb = basicBand(w);
+  if (bb !== undefined) return bb < userLevel ? "" : BANDS[bb];
   if (noDef && noDef.has(w)) return "";        // a word Wiktionary had no entry for, when it was tapped before
   var r = rank.get(w);
   if (r === undefined) {

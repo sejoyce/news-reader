@@ -172,6 +172,10 @@ window.LANGS.es = {
   knownMax: 9000, b2Max: 25000, minLen: 5,
   // Frequency-rank edges for A1, A2, B1, B2, C1 (rarer than the last edge is C2). B1 = knownMax, B2 = b2Max.
   bands: [800, 2500, 9000, 25000, 40000],
+  // Words every beginner meets early, fixed at A1 (see basicBand in index.html). Plurals are included for the days.
+  basics: {
+    A1: "lunes martes miércoles miercoles jueves viernes sábado sabado domingo sábados sabados domingos enero febrero marzo abril mayo junio julio agosto septiembre setiembre octubre noviembre diciembre primavera verano otoño otono invierno"
+  },
   token: /\p{L}+(?:-\p{L}+)*/gu,
   norm: function (t) { return t.toLowerCase(); },
   falseFriends: FALSE_FRIENDS,
