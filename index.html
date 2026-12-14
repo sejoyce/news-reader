@@ -126,6 +126,10 @@ h1 { font-size: clamp(1.7rem, 5.5vw, 2.25rem); line-height: 1.15; font-weight: 7
 .byline a { color: var(--fg); }
 article p.body { font-size: 1.125rem; line-height: 1.75; margin: 0 0 1.1em; max-width: 65ch; }
 
+article figure.pic { margin: 1.5rem 0; max-width: 65ch; }
+article figure.pic img { display: block; max-width: 100%; height: auto; background: #eee; }
+article figcaption.cap { font-family: var(--sans); font-size: 0.8125rem; line-height: 1.5; color: var(--muted); margin-top: 6px; }
+
 .w { cursor: pointer; }
 .w.pend { text-decoration-color: transparent; }
 .w:hover, .w.on { background: var(--hl-soft); }
@@ -379,7 +383,7 @@ function updateDiag() {
   if (!d || !LANG) return;
   d.textContent = " Language: " + LANG.name + ". Word lists: " + LANG.name + " " + (rank ? rank.size.toLocaleString("en-US") : "NOT LOADED (expected at " + LANG.words + ")") +
     ", English " + (en ? en.size.toLocaleString("en-US") : "NOT FOUND (expected at data/en_words.txt)") +
-    ", expressions " + (EXPRS ? EXPRS.length : "NOT FOUND (expected at " + LANG.exprs + ")") + ". Page version 23.";
+    ", expressions " + (EXPRS ? EXPRS.length : "NOT FOUND (expected at " + LANG.exprs + ")") + ". Page version 26.";
 }
 
 function updateSummary() { $("settings-sum").textContent = (LANG ? LANG.label : "") + " \u00b7 " + BANDS[userLevel]; }
@@ -470,6 +474,15 @@ function bandOf(r) {
 }
 // The shortest word worth marking shrinks as the level drops, so a beginner can look up small words too.
 var MIN_LEN = [2, 3, 4];   // A1, A2, B1; B2 and above use the language's own minLen
+// Everyday basics that the subtitle list ranks too low (days, months, seasons) are fixed at A1, whatever their frequency.
+function basicBand(w) {
+  if (!LANG.basicMap) {
+    var m = new Map(), b = LANG.basics || {};
+    Object.keys(b).forEach(function (band) { b[band].split(/\s+/).forEach(function (x) { if (x) m.set(LANG.norm(x), BANDS.indexOf(band)); }); });
+    LANG.basicMap = m;
+  }
+  return LANG.basicMap.get(w);
+}
 function levelOf(token) {
   if (token.length < (userLevel < MIN_LEN.length ? Math.min(MIN_LEN[userLevel], LANG.minLen) : LANG.minLen)) return "";
   var w = LANG.norm(token);
@@ -479,6 +492,8 @@ function levelOf(token) {
     if (userLevel > 1 || !rank.has(w)) return "";
   }
   if (userLevel >= 2 && LANG.numbers && LANG.numbers.test(strip(w))) return "";   // beginners still get the number words
+  var bb = basicBand(w);
+  if (bb !== undefined) return bb < userLevel ? "" : BANDS[bb];
   if (noDef && noDef.has(w)) return "";        // a word Wiktionary had no entry for, when it was tapped before
   var r = rank.get(w);
   if (r === undefined) {
@@ -544,6 +559,19 @@ function safeUrl(u) {
   try { var p = new URL(u); return (p.protocol === "https:" || p.protocol === "http:") ? p.href : ""; } catch (e) { return ""; }
 }
 
+// A picture from the original article. It loads straight from the publisher's site; if that site refuses, the picture is dropped.
+function pictureBlock(b) {
+  var f = document.createElement("figure"); f.className = "pic";
+  var im = document.createElement("img");
+  im.alt = b.alt || ""; im.loading = "lazy"; im.decoding = "async";
+  im.referrerPolicy = "no-referrer";
+  im.addEventListener("error", function () { f.remove(); });
+  im.src = b.src;
+  f.appendChild(im);
+  if (b.caption) f.appendChild(el("figcaption", "cap", b.caption));
+  return f;
+}
+
 var lastArticle = null;
 function render(a) {
   lastArticle = a;
@@ -571,7 +599,8 @@ function render(a) {
   parts.forEach(function (p, i) { if (i) by.appendChild(document.createTextNode(" · ")); by.appendChild(p); });
   if (parts.length) root.appendChild(by);
 
-  a.paras.forEach(function (p) { root.appendChild(el("p", "body", p)); });
+  if (a.blocks) a.blocks.forEach(function (b) { root.appendChild(b.t === "img" ? pictureBlock(b) : el("p", "body", b.text)); });
+  else a.paras.forEach(function (p) { root.appendChild(el("p", "body", p)); });
   $("count").textContent = count;
   $("xcount").textContent = xcount;
   verifyUnknown();
@@ -782,9 +811,9 @@ function wiktNative(term) { return wiktFetch(LANG.wikt, term); } // the language
 
 // Wording that marks "<grammar> of <other word>" lines, as English Wiktionary writes them for every language.
 var FORM_START = /^\s*(?:\([^)]*\)\s*)?(?:(?:first|second|third)(?:[\/ ](?:or |and )?(?:first|second|third))*[- ]person|reflexive|pronominal|singular|plural|masculine|feminine|neuter|present|past|future|imperfect|preterite|preterit|simple|compound|conditional|subjunctive|indicative|imperative|participle|gerund|inflection|enclitic|diminutive|augmentative|superlative|alternative|obsolete|nonstandard|dated|archaic|rare|superseded|elongated|informal|formal|apocopic|contraction|misspelling)\b/i;
-var GRAMMAR_WORDS = /\b(person|singular|plural|participle|imperative|subjunctive|indicative|gerund|preterite|preterit|conditional|infinitive|tense)\b/i;
+var GRAMMAR_WORDS = /\b(person|singular|plural|participle|imperative|subjunctive|indicative|gerund|preterite|preterit|conditional|infinitive|tense|historic|aorist)\b/i;
 // A line made only of grammar words ("first-person plural present indicative") describes a form; it is not a meaning.
-var GRAMMAR_VOCAB = /^(?:first|second|third|person|singular|plural|masculine|feminine|neuter|present|past|future|imperfect|preterite|preterit|perfect|pluperfect|indicative|subjunctive|imperative|conditional|participle|gerund|infinitive|active|passive|simple|compound|formal|informal|and|or|of|the|tense|mood|form|usted|tú|vos|vosotros|ustedes|affirmative|negative|voseo|[\/,;:()&+-])+$/i;
+var GRAMMAR_VOCAB = /^(?:first|second|third|person|singular|plural|masculine|feminine|neuter|present|past|future|imperfect|preterite|preterit|perfect|pluperfect|indicative|subjunctive|imperative|conditional|participle|gerund|infinitive|active|passive|simple|compound|formal|informal|and|or|of|the|tense|mood|form|usted|tú|vos|vosotros|ustedes|affirmative|negative|voseo|historic|literary|anterior|aorist|perfective|imperfective|continuous|progressive|optative|jussive|impersonal|personal|inflected|inflection|dual|supine|gerundive|nominative|accusative|dative|genitive|vocative|ablative|locative|case|definite|indefinite|finite|nonfinite|emphatic|elided|contracted|[\/,;:()&+-])+$/i;
 function isGrammarOnly(text) {
   var t = text.replace(/[\/,;:()&+-]/g, " ").replace(/\s+/g, " ").trim();
   return t.length > 0 && t.split(" ").every(function (w) { return GRAMMAR_VOCAB.test(w); });
@@ -1153,12 +1182,42 @@ function tidy(s) {
 function isBoilerplate(t, L) {
   return L.boilerplate.some(function (re) { return re.test(t); }) || (t.length < 200 && L.loginWords.test(t));
 }
-function cleanParas(paras, L) {
-  return paras.map(tidy).filter(function (t) {
-    if (isBoilerplate(t, L)) return false;
-    if (t.length < 50 && !/[.!?…»"”)]$/.test(t)) return false;   // short fragments such as menu labels and captions
-    return true;
-  });
+function keepPara(t, L) {
+  if (isBoilerplate(t, L)) return false;
+  if (t.length < 50 && !/[.!?…»"”)]$/.test(t)) return false;   // short fragments such as menu labels and captions
+  return true;
+}
+function cleanParas(paras, L) { return paras.map(tidy).filter(function (t) { return keepPara(t, L); }); }
+
+// The address of an article picture: the lazy-loading attributes first, a size around 800px when several are offered.
+function pictureSrc(img, base) {
+  var cands = [];
+  var set = img.getAttribute("srcset") || img.getAttribute("data-srcset") || "";
+  if (set) {
+    var opts = set.split(",").map(function (part) { var b = part.trim().split(/\s+/); return { u: b[0], w: parseInt(b[1], 10) || 0 }; })
+      .filter(function (o) { return o.u; });
+    var big = opts.filter(function (o) { return o.w >= 700; }).sort(function (x, y) { return x.w - y.w; })[0];
+    var any = opts.slice().sort(function (x, y) { return y.w - x.w; })[0];
+    if (big || any) cands.push((big || any).u);
+  }
+  ["src", "data-src", "data-lazy-src", "data-original"].forEach(function (k) { cands.push(img.getAttribute(k)); });
+  for (var i = 0; i < cands.length; i++) {
+    var c = (cands[i] || "").trim();
+    if (!c || /^data:/i.test(c)) continue;
+    try {
+      var u = new URL(c, base);
+      if (u.protocol === "http:") u.protocol = "https:";
+      if (u.protocol === "https:") return u.href;
+    } catch (e) { /* try the next candidate */ }
+  }
+  return "";
+}
+// Logos, icons, avatars and tracking pixels are not pictures of the story.
+function isStoryPicture(src, img) {
+  if (!src || /\.svg(\?|$)/i.test(src) || /(logo|avatar|icon|sprite|pixel|tracking|placeholder|spacer|blank|emoji)/i.test(src.split("?")[0])) return false;
+  var w = parseInt(img.getAttribute("width"), 10), h = parseInt(img.getAttribute("height"), 10);
+  if ((w && w < 120) || (h && h < 80)) return false;
+  return true;
 }
 
 function extract(html, url, hint) {
@@ -1173,12 +1232,37 @@ function extract(html, url, hint) {
   if (isBoilerplate(dek, L)) dek = "";
   var h1 = doc.querySelector("h1");
 
+  // Relative picture and link addresses must resolve against the article's own site, not against this page.
+  if (!doc.querySelector("base[href]") && doc.head) { var bs = doc.createElement("base"); bs.setAttribute("href", url); doc.head.insertBefore(bs, doc.head.firstChild); }
   var art = new Readability(doc.cloneNode(true)).parse();
   if (!art) throw new Error("Could not find an article on that page.");
   var body = new DOMParser().parseFromString(art.content, "text/html");
-  var paras = Array.prototype.map.call(body.querySelectorAll("p, blockquote"), function (n) { return n.textContent.replace(/\s+/g, " ").trim(); })
-    .filter(function (t) { return t.length > 1; });
-  paras = cleanParas(paras, L);
+  // Paragraphs and pictures in the order they appear in the article.
+  var blocks = [], seenPic = {}, MAXPIC = 12, npic = 0;
+  function addPicture(img, caption) {
+    var src = pictureSrc(img, url);
+    if (!isStoryPicture(src, img) || seenPic[src] || npic >= MAXPIC) return;
+    seenPic[src] = 1; npic++;
+    caption = tidy(caption);
+    if (caption.length > 300 || isBoilerplate(caption, L)) caption = "";
+    blocks.push({ t: "img", src: src, alt: tidy(img.getAttribute("alt")).slice(0, 200), caption: caption });
+  }
+  Array.prototype.forEach.call(body.querySelectorAll("p, blockquote, figure, img"), function (n) {
+    var tag = n.tagName.toLowerCase();
+    if (tag === "figure") { var im = n.querySelector("img"), cap = n.querySelector("figcaption"); if (im) addPicture(im, cap ? cap.textContent : ""); return; }
+    if (n.closest("figure")) return;                         // a caption or the picture inside a figure, handled above
+    if (tag === "img") { addPicture(n, ""); return; }
+    var t = tidy(n.textContent);
+    if (t.length > 1 && keepPara(t, L)) blocks.push({ t: "p", text: t });
+  });
+  // No picture inside the text: use the page's lead image, if it has one.
+  if (!npic) {
+    var lead = metaContent(doc, "og:image", "twitter:image");
+    var li = doc.createElement("img"); li.setAttribute("src", lead || "");
+    var lsrc = lead ? pictureSrc(li, url) : "";
+    if (lsrc && isStoryPicture(lsrc, li)) blocks.unshift({ t: "img", src: lsrc, alt: "", caption: "" });
+  }
+  var paras = blocks.filter(function (b) { return b.t === "p"; }).map(function (b) { return b.text; });
 
   var author = authors.join(", ") || (art.byline || metaAuthor || "").replace(/^\s*(par|by)\s+/i, "").trim();
   var notes = [];
@@ -1187,7 +1271,7 @@ function extract(html, url, hint) {
 
   return {
     title: bestTitle([metaContent(doc, "og:title"), metaContent(doc, "twitter:title"), jsonLdHeadline(doc), h1 && h1.textContent, art.title], hint),
-    author: author, source: source, url: url, dek: dek, paras: paras, notice: notes.join(" "), langCode: code, fetched: true
+    author: author, source: source, url: url, dek: dek, paras: paras, blocks: blocks, notice: notes.join(" "), langCode: code, fetched: true
   };
 }
 
